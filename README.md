@@ -2,6 +2,16 @@
 
 A Go backend for [GammaScope](https://github.com/ryancarnegie/GammaScope), my options-flow scanner. It's being built in stages. So far it has a **distributed rate limiter** that sits in front of every API request and enforces one shared limit across multiple server instances using Redis.
 
+```mermaid
+flowchart LR
+    C["Clients<br/>(by API key or IP)"] --> A1["Go API server :8080"]
+    C --> A2["Go API server :8081"]
+    A1 <-->|"atomic Lua script:<br/>refill + spend 1 token"| R[("Redis<br/>one shared bucket per client")]
+    A2 <--> R
+    A1 --> OK["Under limit<br/>200 OK"]
+    A2 --> NO["Over limit<br/>429 Too Many Requests"]
+```
+
 ## What it does
 
 - **Token-bucket algorithm.** Each client gets a bucket of tokens, and each request spends one. Tokens refill at a steady rate, so short bursts are allowed but sustained spam isn't.
