@@ -22,6 +22,17 @@ With in-memory buckets, two server instances each keep their own count. A client
 | memory | 10 × `200`, nothing blocked                                |
 | redis  | 5 × `200`, then 5 × `429`                                  |
 
+## Load test
+
+10,000 requests from 50 concurrent goroutines against one instance, with Redis and the API running in Docker Compose on a laptop (`cmd/loadtest`):
+
+| Scenario | Throughput | Allowed / blocked | p50 | p95 | p99 |
+|---|---|---|---|---|---|
+| 1 client hammering the API | ~27,000 req/s | 5 / 9,995 | 1.3 ms | 2.7 ms | 3.9 ms |
+| 2,000 clients, 5 requests each | ~32,000 req/s | 9,998 / 2 | 1.1 ms | 2.3 ms | 3.2 ms |
+
+Every request includes a Redis round trip for the atomic Lua script. The 2 blocked requests in the second run are expected: client `load-0` had just been exhausted by the first run, and Redis still held its partly refilled bucket.
+
 ## Project layout
 
 ```
@@ -31,12 +42,28 @@ limiter/
   middleware.go        per-client limiter + net/http middleware
   middleware_test.go   httptest: 429 after the limit, clients isolated
   redis.go             distributed limiter: atomic Lua token bucket in Redis
+cmd/loadtest/main.go   concurrent load tester: throughput, status codes, p50/p95/p99 latency
 main.go                demo server: burst of 5, then 1 req/sec (-port, -store, -redis flags)
+Dockerfile             multi-stage build into a ~10 MB distroless image
+compose.yaml           Redis (with health check) + two API instances
 ```
 
 ## Run it
 
-Requires Go 1.22+ and Docker (for Redis).
+Requires Docker. Starts Redis and two API instances (ports 8080 and 8081):
+
+```
+docker compose up --build
+```
+
+Load test it from another terminal (requires Go 1.22+):
+
+```
+go run ./cmd/loadtest -n 10000 -c 50              # one client
+go run ./cmd/loadtest -n 10000 -c 50 -keys 2000   # many clients
+```
+
+Or run without Docker Compose:
 
 ```
 go test ./... -v
@@ -60,5 +87,5 @@ The concurrency test fires 1,000 goroutines at a bucket holding 100 tokens and a
 
 - [x] **Stage 1:** in-memory token bucket, per-client middleware, tests
 - [x] **Stage 2a:** distributed limiting with Redis, atomic Lua script, automatic expiry of idle clients
-- [ ] **Stage 2b:** Docker Compose (Redis + multiple instances behind one command), load testing
+- [x] **Stage 2b:** Docker Compose (Redis + multiple instances in one command), load testing
 - [ ] **Stage 3:** GammaScope backend: Postgres, REST endpoints for scan results, WebSocket live updates, API-key auth
