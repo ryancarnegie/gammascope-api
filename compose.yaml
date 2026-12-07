@@ -1,0 +1,24 @@
+services:
+  redis:
+    image: redis:7
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 10
+
+  api1:
+    build: .
+    command: ["-port", "8080", "-redis", "redis:6379"]
+    ports: ["8080:8080"]
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  api2:
+    build: .
+    command: ["-port", "8081", "-redis", "redis:6379"]
+    ports: ["8081:8081"]
+    depends_on:
+      redis:
+        condition: service_healthy
