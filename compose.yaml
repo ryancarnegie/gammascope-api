@@ -1,4 +1,20 @@
 services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: gammascope
+      POSTGRES_USER: gammascope
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Create a .env file with POSTGRES_PASSWORD=...}
+    ports: ["5432:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data                       # the data lives here, outside the container
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro  # creates the tables on first start
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gammascope -d gammascope"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
   redis:
     image: redis:7
     healthcheck:
@@ -22,3 +38,6 @@ services:
     depends_on:
       redis:
         condition: service_healthy
+
+volumes:
+  pgdata:   # named volume: survives "docker compose down", deleted only by "down -v"
