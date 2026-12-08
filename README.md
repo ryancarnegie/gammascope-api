@@ -119,3 +119,7 @@ The concurrency test fires 1,000 goroutines at a bucket holding 100 tokens and a
   - [ ] Connect the Python scanner to the API
   - [ ] API-key auth (the rate limiter already keys on `X-API-Key`)
   - [ ] WebSocket live updates
+
+## Acknowledgments
+
+Thanks to [Christian Fenn](https://github.com/ChristianFenn), whose teaching got me into Go, Docker, Postgres and Redis, and is a big part of why this project exists.
