@@ -32,6 +32,16 @@ With in-memory buckets, two server instances each keep their own count. A client
 | memory | 10 × `200`, nothing blocked                                |
 | redis  | 5 × `200`, then 5 × `429`                                  |
 
+## Database
+
+Postgres 17 stores the scanner's output. Each refresh is one row in `scans`, and each ticker in it is one row in `scan_results`.
+
+- **Typed columns** for the fields that get filtered and sorted: ticker, price, % change, pop score, relative volume, halt flag and the AI catalyst tag.
+- **A `metrics` JSONB column** for every other indicator (coil, GEX, call wall, options flow...). The scanner can add a new indicator without a database migration.
+- **Indexes** cover the two common lookups: the latest scan, and one ticker's history.
+- **Constraints** keep the data clean: every result belongs to a real scan, and a ticker appears only once per scan.
+- **A named Docker volume** keeps the data when containers are recreated (`docker compose down`). Only `down -v` deletes it.
+
 ## Load test
 
 10,000 requests from 50 concurrent goroutines against one instance, with Redis and the API running in Docker Compose on a laptop (`cmd/loadtest`):
@@ -55,15 +65,20 @@ limiter/
 cmd/loadtest/main.go   concurrent load tester: throughput, status codes, p50/p95/p99 latency
 main.go                demo server: burst of 5, then 1 req/sec (-port, -store, -redis flags)
 Dockerfile             multi-stage build into a ~10 MB distroless image
-compose.yaml           Redis (with health check) + two API instances
+compose.yaml           Postgres + Redis (with health checks) + two API instances
+db/init.sql            database schema: scans and per-ticker scan results
+.env.example           template for the Postgres password (copy to .env)
 ```
 
 ## Run it
 
-Requires Docker. Starts Redis and two API instances (ports 8080 and 8081):
+Requires Docker. Starts Postgres, Redis and two API instances (ports 8080 and 8081).
+
+First, copy `.env.example` to `.env` and set a password (`.env` is git-ignored):
 
 ```
-docker compose up --build
+copy .env.example .env
+docker compose up -d --build
 ```
 
 Load test it from another terminal (requires Go 1.22+):
@@ -98,4 +113,9 @@ The concurrency test fires 1,000 goroutines at a bucket holding 100 tokens and a
 - [x] **Stage 1:** in-memory token bucket, per-client middleware, tests
 - [x] **Stage 2a:** distributed limiting with Redis, atomic Lua script, automatic expiry of idle clients
 - [x] **Stage 2b:** Docker Compose (Redis + multiple instances in one command), load testing
-- [ ] **Stage 3:** GammaScope backend: Postgres, REST endpoints for scan results, WebSocket live updates, API-key auth
+- [ ] **Stage 3:** GammaScope backend
+  - [x] Postgres in Docker Compose: schema for scans and per-ticker results, persistent volume
+  - [ ] REST endpoints: `POST /scans` (scanner saves a scan), `GET /scans/latest`, ticker history
+  - [ ] Connect the Python scanner to the API
+  - [ ] API-key auth (the rate limiter already keys on `X-API-Key`)
+  - [ ] WebSocket live updates
